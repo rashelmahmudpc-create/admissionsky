@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 920 500" fill="none">
+ <title>Admission Sky · Campus at sunrise</title>
+ <defs>
+  <linearGradient id="wall" x2=".3" y2="1"><stop stop-color="#ffb87b"/><stop offset="1" stop-color="#cc5343"/></linearGradient>
+  <linearGradient id="roof" x2="1" y2=".4"><stop stop-color="#18375f"/><stop offset="1" stop-color="#63a0af"/></linearGradient>
+  <linearGradient id="walk" x2="0" y2="1"><stop stop-color="#f2af6e"/><stop offset="1" stop-color="#ffe8af"/></linearGradient>
+  <g id="tree"><path fill="#1d3957" d="m-7 0 5-102 7-22 4 124Z"/><path fill="currentColor" d="M-20-49q-65-3-38-62-1-44 32-40 19-61 62-7 47 0 33 50 37 61-32 61-32 21-57-2Z"/><path fill="#ffdb74" opacity=".26" d="M-13-168q27-29 49 10 47 0 33 50-16-30-38-22-10-34-44-38Z"/><path d="M0-35v-96m0 53-29-28M0-69l37-32" stroke="#173656" opacity=".55" stroke-width="4"/></g>
+  <g id="arch"><path d="M0 64V22Q0 9 18 0q18 9 18 22v42Z" fill="#ffdfaa"/><path d="M4 64V23Q4 11 18 5q14 6 14 18v41Z" fill="#8b3847"/><path d="M8 64V26Q8 15 18 10q10 5 10 16v38Z" fill="#213957"/><path d="M9 52V30l18-8v16Z" fill="#487b90"/><path d="M18 10v54M7 26h22M7 46h22" stroke="#da7963" stroke-width="2"/></g>
+  <g id="dome"><path d="M-54 0q-19-37 54-86Q73-37 54 0Z" fill="url(#roof)"/><path d="M0-86Q-32-46-20 0H0Z" fill="#132f50" opacity=".32"/><path d="M0-86Q40-41 30 0M0-86Q58-41 47 0" stroke="#aad6c8" stroke-width="2"/><path d="M-62-4H62v9H-62Z" fill="#ffdf9d"/><path d="M0-80v-32" stroke="#304566" stroke-width="4"/><circle cy="-94" r="5" fill="#ffb554"/></g>
+  <pattern id="gallery" width="52" height="76" patternUnits="userSpaceOnUse"><path fill="url(#wall)" d="M0 0h52v76H0Z"/><path d="M0 0h52v5H0zm0 4h3v72H0z" fill="#ffdaa8"/><path d="M3 5h49v5H3z" fill="#b8494c"/><use xlink:href="#arch" x="8" y="12"/></pattern>
+  <g id="tower"><path fill="#b34d46" d="M-24 0h48v200h-48z"/><path fill="url(#wall)" d="M-14 0h35v200h-35z"/><path d="M-26 5h52v5h-52zm0 40h52v5h-52zm0 75h52v5h-52z" fill="#ffdea0"/><use xlink:href="#dome" transform="scale(.43)"/><use xlink:href="#arch" transform="translate(-8 12) scale(.45)"/><use xlink:href="#arch" transform="translate(-15 56) scale(.85 .92)"/><use xlink:href="#arch" transform="translate(-15 133) scale(.85 1.04)"/></g>
+  <g id="lamp"><path d="M-5 0v-8h3v-63h-5l-3-19 10-12 10 12-3 19H2v63h3v8Z" fill="#172f4e"/><path d="M-6-87H6L4-75h-8Z" fill="#fff4bb"/></g>
+  <path id="cloud" fill="#fff" opacity=".86" d="M0 41q12-11 38-11 8-13 28-8c10-32 51-26 57 1q23-7 32 9 26-3 42 9Z"/>
+ </defs>
+ <use xlink:href="#cloud" x="70" y="60"/><use xlink:href="#cloud" x="614" y="16"/><use xlink:href="#cloud" transform="translate(472 83) scale(.55)"/>
+ <path fill="#2f5582" d="M552 35q11-2 14 4 6-10 17-9-10 4-16 14-6-7-15-9m36 18q8-1 10 3 4-7 12-6-6 3-11 10-4-5-11-7M311 67q9-2 12 3 4-8 15-8-10 5-14 12-5-5-13-7"/>
+ <path fill="#84babc" d="M0 188q82-90 152 0 60-63 139-12 55-52 111 12 87-56 151-16 71-39 124 6 56-78 120 2 59-59 123-16v251H0Z"/>
+ <path fill="#76a775" d="M0 360h920v140H0Z"/>
+ <path d="M0 228h920v152H0Z" fill="url(#gallery)"/><path d="M0 216h920v12H0Zm0 164h920v8H0Z" fill="#b14b43"/><path d="M0 221h920" stroke="#ffd090" stroke-width="5" stroke-dasharray="5 7"/>
+ <use xlink:href="#tower" x="195" y="186"/><use xlink:href="#tower" x="725" y="186"/>
+ <path fill="url(#wall)" d="M402 119h116v70H402Z"/><use xlink:href="#dome" x="460" y="122"/>
+ <g transform="translate(460 134) scale(.48)"><use xlink:href="#arch" x="-111"/><use xlink:href="#arch" x="-64"/><use xlink:href="#arch" x="-18"/><use xlink:href="#arch" x="28"/><use xlink:href="#arch" x="75"/></g>
+ <path fill="url(#wall)" d="M360 170h200v218H360Z"/><path d="M359 177h202m-190 15h178" stroke="#943e48" stroke-width="8"/><path d="M359 171h202m-190 16h178m-178 91h178m-178 90h178" stroke="#ffe2a2" stroke-width="6"/>
+ <use xlink:href="#arch" transform="translate(400 193) scale(3.33 3.03)"/><path fill="#1d3153" d="M415 386v-61q0-22 45-43 45 21 45 43v61Z"/><path d="M462 380v-80q24 10 24 31v49Z" fill="#ffa665"/>
+ <use xlink:href="#tower" x="361" y="184"/><use xlink:href="#tower" x="559" y="184"/>
+ <g color="#397a77"><use xlink:href="#tree" transform="translate(105 398) scale(1.7)"/><use xlink:href="#tree" transform="translate(809 396) scale(1.5)"/></g>
+ <g color="#1f586b"><use xlink:href="#tree" transform="translate(250 399) scale(.74)"/><use xlink:href="#tree" transform="translate(669 398) scale(.9)"/></g>
+ <path fill="#af584d" d="M343 381h234l51 35H292Z"/><path d="M341 382h238m-251 9h264m-278 9h292m-306 9h320" stroke="#ffce89" stroke-width="5"/>
+ <path fill="url(#walk)" d="M292 415h336L890 500H30Z"/><path d="M0 453h333l99 8H0Zm920 25-168-14-231-6 214-16Z" fill="#735674" opacity=".25"/>
+ <use xlink:href="#lamp" x="293" y="423"/><use xlink:href="#lamp" x="627" y="423"/><use xlink:href="#lamp" transform="translate(180 472) scale(1.5)"/><use xlink:href="#lamp" transform="translate(740 472) scale(1.5)"/>
+ <g transform="translate(426 440)"><path d="M-6-28-9 0h5l6-24L6 0h6L8-31Z" fill="#1b334f"/><circle cy="-57" r="7" fill="#25395a"/><path d="M-10-49q10-4 19 0l6 25-4 1-4-13 2 14H-8l1-16-6 15-4-2Z" fill="#ffb543"/><rect width="16" height="20" x="-10" y="-47" rx="5" fill="#295a7c"/><path d="M24-20 25 1h5l2-19L38 1h5L37-22Z" fill="#2b3655"/><path d="M24-42q9-7 16 1l9 20-6 2-5-12 6 20-26-1 5-20-6 13-4-2Z" fill="#346fd6"/><path d="M25-52q6-9 13 0l5 20q-11 8-22 0Z" fill="#193651"/><rect width="14" height="16" x="18" y="-32" rx="4" fill="#ec6a4c"/></g>
+ <path fill="#163858" d="M0 500V310q126-28 184 94 122-10 165 96Zm920 0V319q-113-31-163 79-85-12-121 53-94-29-147 49Z"/>
+ <g fill="#ffb559"><circle cx="246" cy="434" r="6"/><circle cx="264" cy="446" r="4"/><circle cx="673" cy="430" r="6"/><circle cx="689" cy="441" r="4"/></g>
+</svg>
