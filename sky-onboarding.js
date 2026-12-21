@@ -1,49 +1,23 @@
-/* Admission Sky, the owner's bird-led signup and log-in flows, wired to the
- * real account backend.
- *
- * The two screens are the owner's own previews (signup-flow-preview-v2 and the
- * log-in flow). This file is the live version of them: same bird, same colour
- * fields, same step order, but every step that needs the server now calls the
- * real account API through window.AdmissionSkyBridge, which account-access.js
- * publishes. Nothing here talks to the network directly, and nothing here makes
- * a decision about whether an account is verified: the bridge owns all of that.
- *
- * Mapping (design screen -> real work):
- *   Signup  name -> DOB -> level/school/college -> email -> password -> verify
- *           POST /signup, then /profile/pending, then /email-ownership/start
- *           or /telegram/verification/start, then the matching /verify.
- *   Log in  email (+Google / Facebook / passkey) -> password -> verify -> done
- *           POST /login (or the provider path), then the verification choice
- *           when the account still needs it.
- *
- * If the bridge is missing (an older cached bundle) the flow refuses to open
- * rather than pretend a step succeeded.
+/* Admission Sky — presentation for the existing signup and sign-in journeys.
+ * Account requests, sessions and verification decisions belong to AdmissionSkyBridge.
  */
 (() => {
 'use strict';
 
 const $ = id => document.getElementById(id);
-const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const english = () => window.AhI18n?.get?.() === 'en';
+const tr = (bangla, en) => english() ? en : bangla;
+const bn = n => english() ? String(n) : String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const norm = s => String(s)
   .replace(/[০-৯]/g, c => '০১২৩৪৫৬৭৮৯'.indexOf(c))
   .replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
   .replace(/\D/g, '');
 
-/* The preview's palettes, unchanged. Each step recolours the whole screen. */
-const SIGNUP_PAL = [
-  ['#E6F0FF', '#2F6BFF', '#FF9F1C'], ['#F3E8FF', '#8B3DFF', '#FF4DA6'],
-  ['#DDF8EE', '#00B386', '#FFC233'], ['#FFEDE3', '#FF5A36', '#FFB020'],
-  ['#FFE8F1', '#E02D7B', '#7A3CFF'], ['#E8E6FF', '#5B3DF5', '#00C2FF'],
-  ['#DFF6FF', '#0A8CFF', '#00D68F'], ['#FFF3D6', '#FF9F1C', '#2F6BFF']
-];
-const LOGIN_PAL = [
-  ['#E6F0FF', '#2F6BFF', '#FF9F1C'], ['#FFE8F1', '#E02D7B', '#7A3CFF'],
-  ['#E8E6FF', '#5B3DF5', '#00C2FF'], ['#DFF6FF', '#0A8CFF', '#00D68F'],
-  ['#FFF3D6', '#FF9F1C', '#2F6BFF']
-];
 const SIGNUP_PROP = ['', 'cal', 'bok', 'mal', 'lck', 'lns', 'ear', ''];
 const LOGIN_PROP = ['mal', 'lck', 'lns', 'ear', ''];
-const MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+const months = () => english()
+  ? 'January February March April May June July August September October November December'.split(' ')
+  : ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Owner order 2026-10-16: a throwaway inbox is refused at the field. The Worker
 // is the authority (it refuses POST /signup); this only moves the message to the
@@ -52,33 +26,38 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const disposableEmail = () => (typeof window.ADMISSION_HUB_isDisposableEmail === 'function'
   ? window.ADMISSION_HUB_isDisposableEmail
   : () => false);
-const disposableMessage = () => window.ADMISSION_HUB_DISPOSABLE_EMAIL_MESSAGE
+const disposableMessage = () => english() ? 'Please use a permanent email address.' : window.ADMISSION_HUB_DISPOSABLE_EMAIL_MESSAGE
   || 'এই ইমেইল সেবাটি দিয়ে অ্যাকাউন্ট খোলা যায় না, একটি স্থায়ী ইমেইল ব্যবহার করুন।';
 const emailAcceptable = value => EMAIL_RE.test(value) && !disposableEmail()(value);
 
-const SIGNUP_CTA = ['পরের ধাপ', 'পরের ধাপ', 'পরের ধাপ', 'পরের ধাপ', 'অ্যাকাউন্ট তৈরি করো', 'কোড পাঠাও', 'যাচাই করো', ''];
-const LOGIN_CTA = ['পরের ধাপ', 'ঢুকে পড়ো', 'কোড পাঠাও', 'যাচাই করো', ''];
-const SIGNUP_SAY = [
-  () => 'আমি স্কাই। তোমার পুরো নামটা বলো?',
-  () => 'জন্ম তারিখটা ঠিক করে নাও, তারপর এগোই।',
-  () => 'এখন কোন স্তরে পড়ছ? স্কুলটা খুঁজে নাও।',
-  () => 'তোমার ইমেইলটা দাও, এখানেই সব আসবে।',
-  () => 'এবার পাসওয়ার্ড। আমি দেখব না!',
-  () => 'কোডটা কোথায় পাঠাব? বেছে নাও।',
-  () => state.method === 'telegram'
-    ? 'টেলিগ্রামে কোড এসেছে। ঘরে ট্যাপ করে লিখে ফেলো!'
-    : 'কোডটা তোমার ইমেইলে গেছে। ঘরে ট্যাপ করে লিখে ফেলো!',
-  () => 'তোমার অ্যাকাউন্ট প্রস্তুত!'
-];
-const LOGIN_SAY = [
-  () => 'ফিরে এসেছ! আমি স্কাই। তোমার ইমেইল কী?',
-  () => 'এবার পাসওয়ার্ড বলো। আমি দেখব না!',
-  () => 'অ্যাকাউন্টটা এখনো নিশ্চিত হয়নি। কীভাবে নিশ্চিত করবে?',
-  () => state.method === 'telegram'
-    ? 'টেলিগ্রামে কোড এসেছে। ঘরে ট্যাপ করে লিখে ফেলো!'
-    : 'কোডটা তোমার ইমেইলে গেছে। ঘরে ট্যাপ করে লিখে ফেলো!',
-  () => 'স্বাগতম ফিরে!'
-];
+// [title, next action, Sky's prompt]. Verification is conditional for returning students.
+const steps = () => {
+  const next = tr('পরের ধাপ', 'Continue');
+  const verify = [
+    [tr('অ্যাকাউন্ট যাচাই', 'Verify your account'), tr('কোড পাঠাও', 'Send code'),
+      tr('কোড পাওয়ার মাধ্যম বেছে নাও।', 'Choose how to receive the code.')],
+    [tr('পরিচয় নিশ্চিত করো', 'Confirm your identity'), tr('যাচাই করো', 'Verify'),
+      tr('যাচাইয়ের নির্দেশনা অনুসরণ করো।', 'Follow the verification instructions.')],
+    [tr('স্বাগতম!', 'Welcome!'), '', tr('তোমার অ্যাকাউন্ট প্রস্তুত।', 'Your account is ready.')]
+  ];
+  if (state.mode === 'login') return [
+    [tr('আবার স্বাগতম!', 'Welcome back!'), next,
+      tr('যেখানে থেমেছিলে, সেখান থেকেই শুরু করো।', 'Pick up where you left off.')],
+    [tr('পাসওয়ার্ড', 'Password'), tr('সাইন ইন', 'Sign in'),
+      tr('অ্যাকাউন্টের পাসওয়ার্ড দাও।', 'Enter your account password.')],
+    ...verify
+  ];
+  return [
+    [tr('তোমার নাম কী?', 'What’s your name?'), next,
+      tr('আমি স্কাই। চলো, তোমার প্রোফাইল তৈরি করি।', 'I’m Sky. Let’s set up your profile.')],
+    [tr('জন্মতারিখ', 'Date of birth'), next, tr('দিন, মাস ও বছর বেছে নাও।', 'Select the day, month and year.')],
+    [tr('পড়াশোনার তথ্য', 'Your education'), next, tr('তোমার শিক্ষাস্তর বেছে নাও।', 'Choose your current level of study.')],
+    [tr('ইমেইল ঠিকানা', 'Email address'), next, tr('যে ইমেইলটি নিয়মিত দেখো, সেটি দাও।', 'Use an email you check regularly.')],
+    [tr('পাসওয়ার্ড তৈরি করো', 'Create a password'), tr('অ্যাকাউন্ট তৈরি করো', 'Create account'),
+      tr('কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড দাও।', 'Use at least 8 characters.')],
+    ...verify
+  ];
+};
 
 const SIGNUP_BIRD = `<svg class="bsvg" viewBox="0 0 240 240"><defs>
 <linearGradient id="sky-bgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FD4FF"/><stop offset="1" stop-color="#2F6BFF"/></linearGradient>
@@ -112,60 +91,80 @@ const SIGNUP_BIRD = `<svg class="bsvg" viewBox="0 0 240 240"><defs>
 
 const BACK = `<button class="back hide" id="sky-back" type="button" aria-label="পেছনে"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>`;
 
-const OTP_BOXES = `<div class="otp hint1" id="sky-otp">${
-  Array.from({ length: 6 }, (_, k) => `<div class="od"><input inputmode="numeric" maxlength="6" enterkeyhint="done" aria-label="${k + 1}"${k === 0 ? ' autocomplete="one-time-code"' : ''}></div>`).join('')
-}</div><div class="hint" id="sky-ot-h"></div><div class="tmr"><u id="sky-tmu"></u></div><div class="rs"><span id="sky-rs-t"></span><button id="sky-rs-b" type="button" disabled>আবার পাঠাও</button></div>`;
+const OTP_BOXES = () => `<div class="otp hint1" id="sky-otp">${
+  Array.from({ length: 6 }, (_, k) => `<div class="od"><input inputmode="numeric" maxlength="6" enterkeyhint="done" aria-label="${tr(`কোডের ${bn(k + 1)} নম্বর অঙ্ক`, `Code digit ${k + 1} of 6`)}"${k === 0 ? ' autocomplete="one-time-code"' : ''}></div>`).join('')
+}</div><div class="hint" id="sky-ot-h"></div><div class="tmr"><u id="sky-tmu"></u></div><div class="rs"><span id="sky-rs-t"></span><button id="sky-rs-b" type="button" disabled>${tr('আবার পাঠাও', 'Resend')}</button></div>`;
 
-const METHOD_CARDS = `<button class="mc sel" data-m="email" type="button"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg></span><span><b>ইমেইল</b><small id="sky-mm">কোড যাবে তোমার ইমেইলে</small></span><i class="rd"></i></button><button class="mc" data-m="telegram" type="button" hidden style="display:none"><span class="ic"><svg viewBox="0 0 24 24"><path d="m21 4-3 15-6-4-3 3v-5L20 6 7 12 3 10Z"/></svg></span><span><b>টেলিগ্রাম</b><small>অফিসিয়াল বটে কোড আসবে</small></span><i class="rd"></i></button>`;
+const METHOD_CARDS = () => `<button class="mc sel" data-m="email" type="button"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg></span><span><b>${tr('ইমেইল', 'Email')}</b><small id="sky-mm">${tr('কোড যাবে তোমার ইমেইলে', 'Receive a code by email')}</small></span><i class="rd"></i></button><button class="mc" data-m="telegram" type="button" hidden style="display:none"><span class="ic"><svg viewBox="0 0 24 24"><path d="m21 4-3 15-6-4-3 3v-5L20 6 7 12 3 10Z"/></svg></span><span><b>${tr('টেলিগ্রাম', 'Telegram')}</b><small>${tr('অফিসিয়াল বটে কোড আসবে', 'Get a code from the official bot')}</small></span><i class="rd"></i></button>`;
 
 // Shown only when every OTP provider is out of quota and the Worker has sent a
 // Firebase link instead. The link sets Firebase's own verified flag, so there is
 // no code to type: offering the OTP box here would strand the student on a form
 // that can never be filled.
-const LINK_PANEL = `<div class="lk" id="sky-lk"><div class="lki" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><i><svg viewBox="0 0 24 24"><path d="m6 12 4 4 8-9"/></svg></i></div><b>ইমেইলে লিংক পাঠানো হয়েছে</b><p id="sky-lk-p">লিংকে ট্যাপ করে এখানে ফিরে এসো।</p><button class="lnk" id="sky-lk-c" type="button">লিংক খুলেছি, যাচাই করো</button></div>`;
+const LINK_PANEL = () => `<div class="lk" id="sky-lk"><div class="lki" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><i><svg viewBox="0 0 24 24"><path d="m6 12 4 4 8-9"/></svg></i></div><b>${tr('ইমেইলে লিংক পাঠানো হয়েছে', 'Check your email')}</b><p id="sky-lk-p">${tr('লিংকে ট্যাপ করে এখানে ফিরে এসো।', 'Open the link, then come back here.')}</p><button class="lnk" id="sky-lk-c" type="button">${tr('লিংক খুলেছি, যাচাই করো', 'I opened the link')}</button></div>`;
 
-const DONE_PANEL = `<div class="dn" id="sky-dn"><h2 id="sky-dn-h"></h2><p>তোমার অ্যাকাউন্ট প্রস্তুত</p><div class="ld"><u></u></div></div>`;
-const SIGNUP_SCREENS = [
-  `<div class="scr" id="sky-s0"><label class="fl" id="sky-f-name"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><input id="sky-in-name" type="text" placeholder=" " autocomplete="name" enterkeyhint="done" maxlength="60"><span class="lb">তোমার পুরো নাম</span><button class="cl" type="button" data-c="sky-in-name" aria-label="মুছুন"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="hint">যে নামে সনদ ও পরিচয় থাকবে সেটাই লেখো</div></div>`,
+const DONE_PANEL = () => `<div class="dn" id="sky-dn"><h2 id="sky-dn-h"></h2><p>${tr('তোমার অ্যাকাউন্ট প্রস্তুত', 'Your account is ready')}</p><div class="ld"><u></u></div></div>`;
+const SIGNUP_SCREENS = () => [
+  `<div class="scr" id="sky-s0"><label class="fl" id="sky-f-name"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><input id="sky-in-name" type="text" placeholder=" " autocomplete="name" enterkeyhint="next" maxlength="60"><span class="lb">${tr('তোমার পুরো নাম', 'Full name')}</span><button class="cl" type="button" data-c="sky-in-name" aria-label="${tr('মুছুন', 'Clear')}"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="hint">${tr('তোমার সনদে যে নাম আছে, সেটি লেখো।', 'Use the name on your certificates.')}</div></div>`,
   `<div class="scr" id="sky-s1"><div class="wheel"><i class="hl"></i><div class="col" id="sky-c-d"></div><div class="col" id="sky-c-m"></div><div class="col" id="sky-c-y"></div></div><div class="age" id="sky-age"></div></div>`,
-  `<div class="scr" id="sky-s2"><div class="lbl">তুমি এখন কোন স্তরে?</div><div class="chips" id="sky-lv"><button class="chip" data-v="SSC" type="button">SSC</button><button class="chip" data-v="HSC" type="button">HSC</button><button class="chip" data-v="ডিপ্লোমা" type="button">ডিপ্লোমা</button><button class="chip" data-v="আলিম" type="button">আলিম</button><button class="chip" data-v="অন্যান্য" type="button">অন্যান্য</button></div>
-<div id="sky-sf" style="display:none"><div class="sp"></div><label class="fl" id="sky-f-sch"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10 12 5l9 5-9 5-9-5Z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/></svg><input id="sky-in-sch" type="text" placeholder=" " autocomplete="off" enterkeyhint="done"><span class="lb">স্কুলের নাম খোঁজো</span></label><div class="sug" id="sky-sg-sch"></div>
-<div id="sky-cwrap"><div class="sp"></div><label class="fl" id="sky-f-col"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg><input id="sky-in-col" type="text" placeholder=" " autocomplete="off" enterkeyhint="done"><span class="lb">কলেজের নাম খোঁজো</span></label><div class="sug" id="sky-sg-col"></div><button class="skip" id="sky-skipc" type="button">এখনো কলেজে ভর্তি হইনি</button></div></div></div>`,
-  `<div class="scr" id="sky-s3"><label class="fl" id="sky-f-em"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><input id="sky-in-em" type="email" inputmode="email" placeholder=" " autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="lb">তোমার ইমেইল</span><button class="cl" type="button" data-c="sky-in-em" aria-label="মুছুন"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="chips"><button class="chip" data-d="gmail.com" type="button">@gmail.com</button><button class="chip" data-d="yahoo.com" type="button">@yahoo.com</button></div><div class="hint" id="sky-em-h"></div></div>`,
-  `<div class="scr" id="sky-s4"><label class="fl pwf" id="sky-f-pw"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input id="sky-in-pw" type="password" placeholder=" " autocomplete="new-password" enterkeyhint="done"><span class="lb">পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)</span><button class="eye" data-t="sky-in-pw" type="button" aria-label="দেখাও"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label><div class="meter" id="sky-mt"><i></i><i></i><i></i><i></i></div>
-<div class="sp"></div><label class="fl pwf" id="sky-f-pw2"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg><input id="sky-in-pw2" type="password" placeholder=" " autocomplete="new-password" enterkeyhint="done"><span class="lb">পাসওয়ার্ড আবার লেখো</span></label><div class="hint" id="sky-pw-h"></div></div>`,
-  `<div class="scr" id="sky-s5">${METHOD_CARDS}</div>`,
-  `<div class="scr" id="sky-s6">${OTP_BOXES}${LINK_PANEL}</div>`,
-  `<div class="scr" id="sky-s7">${DONE_PANEL}</div>`
+  `<div class="scr" id="sky-s2"><div class="lbl">${tr('তুমি এখন কোন স্তরে?', 'Current level')}</div><div class="chips" id="sky-lv"><button class="chip" aria-pressed="false" data-v="SSC" type="button">SSC</button><button class="chip" aria-pressed="false" data-v="HSC" type="button">HSC</button><button class="chip" aria-pressed="false" data-v="ডিপ্লোমা" type="button">${tr('ডিপ্লোমা', 'Diploma')}</button><button class="chip" aria-pressed="false" data-v="আলিম" type="button">${tr('আলিম', 'Alim')}</button><button class="chip" aria-pressed="false" data-v="অন্যান্য" type="button">${tr('অন্যান্য', 'Other')}</button></div>
+<div id="sky-sf" style="display:none"><div class="sp"></div><label class="fl" id="sky-f-sch"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10 12 5l9 5-9 5-9-5Z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/></svg><input id="sky-in-sch" type="text" placeholder=" " autocomplete="off" enterkeyhint="done"><span class="lb">${tr('স্কুলের নাম খোঁজো', 'Find your school')}</span></label><div class="sug" id="sky-sg-sch"></div>
+<div id="sky-cwrap"><div class="sp"></div><label class="fl" id="sky-f-col"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg><input id="sky-in-col" type="text" placeholder=" " autocomplete="off" enterkeyhint="done"><span class="lb">${tr('কলেজের নাম খোঁজো', 'Find your college')}</span></label><div class="sug" id="sky-sg-col"></div><button class="skip" id="sky-skipc" type="button">${tr('এখনো কলেজে ভর্তি হইনি', 'Not in college yet')}</button></div></div></div>`,
+  `<div class="scr" id="sky-s3"><label class="fl" id="sky-f-em"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><input id="sky-in-em" type="email" inputmode="email" placeholder=" " autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="lb">${tr('তোমার ইমেইল', 'Email address')}</span><button class="cl" type="button" data-c="sky-in-em" aria-label="${tr('মুছুন', 'Clear')}"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="chips"><button class="chip" data-d="gmail.com" type="button">@gmail.com</button><button class="chip" data-d="yahoo.com" type="button">@yahoo.com</button></div><div class="hint" id="sky-em-h"></div></div>`,
+  `<div class="scr" id="sky-s4"><label class="fl pwf" id="sky-f-pw"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input id="sky-in-pw" type="password" placeholder=" " autocomplete="new-password" enterkeyhint="done"><span class="lb">${tr('পাসওয়ার্ড (৮+ অক্ষর)', 'Password (8+ characters)')}</span><button class="eye" data-t="sky-in-pw" type="button" aria-label="${tr('পাসওয়ার্ড দেখাও', 'Show password')}" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label><div class="meter" id="sky-mt"><i></i><i></i><i></i><i></i></div>
+<div class="sp"></div><label class="fl pwf" id="sky-f-pw2"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg><input id="sky-in-pw2" type="password" placeholder=" " autocomplete="new-password" enterkeyhint="done"><span class="lb">${tr('পাসওয়ার্ড আবার লেখো', 'Confirm password')}</span></label><div class="hint" id="sky-pw-h"></div></div>`,
+  `<div class="scr" id="sky-s5">${METHOD_CARDS()}</div>`,
+  `<div class="scr" id="sky-s6">${OTP_BOXES()}${LINK_PANEL()}</div>`,
+  `<div class="scr" id="sky-s7">${DONE_PANEL()}</div>`
 ];
 
-const LOGIN_SCREENS = [
-  `<div class="scr" id="sky-l0"><label class="fl" id="sky-lf-em"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><input id="sky-lin-em" type="email" inputmode="email" placeholder=" " autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="lb">তোমার ইমেইল</span><button class="cl" type="button" data-c="sky-lin-em" aria-label="মুছুন"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="chips"><button class="chip" data-d="gmail.com" type="button">@gmail.com</button><button class="chip" data-d="yahoo.com" type="button">@yahoo.com</button></div><div class="hint" id="sky-lem-h"></div>
-<div class="or"><span>অথবা</span></div>
-<div class="tiles"><button class="tile" id="sky-b-google" type="button"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4Z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23.5Z"/><path fill="#FBBC05" d="M5.6 14.2a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4l3.8-3Z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 7.4 9 5.4 12 5.4Z"/></svg><span>Google</span></button><button class="tile" id="sky-b-fb" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#29A9EB"/><path fill="#fff" d="M5.4 11.8l11.6-4.5c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.6-.6.2-.9z"/></svg><span>Telegram</span></button><button class="tile pk" id="sky-b-pass" type="button"><svg viewBox="0 0 24 24"><path d="M12 11v2.5c0 2.4-.9 4.6-2.6 6.3M16 12.5c0 3-.9 5.6-2.6 7.7M8 12.5V11a4 4 0 0 1 8 0M5 12.5V11a7 7 0 0 1 14 0v1.5c0 1.2-.1 2.4-.4 3.5M5 16c.5-1 .8-2.2.8-3.5"/></svg><span>ফিঙ্গারপ্রিন্ট</span></button></div>
-<button class="lnk" id="sky-b-signup" type="button">নতুন? সাইন আপ করো</button></div>`,
-  `<div class="scr" id="sky-l1"><label class="fl pwf" id="sky-lf-pw"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input id="sky-lin-pw" type="password" placeholder=" " autocomplete="current-password" enterkeyhint="done"><span class="lb">পাসওয়ার্ড</span><button class="eye" data-t="sky-lin-pw" type="button" aria-label="দেখাও"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label><div class="hint" id="sky-lpw-h"></div><button class="lnk" id="sky-b-forgot" type="button">পাসওয়ার্ড ভুলে গেছ?</button></div>`,
-  `<div class="scr" id="sky-l2">${METHOD_CARDS}</div>`,
-  `<div class="scr" id="sky-l3">${OTP_BOXES}${LINK_PANEL}</div>`,
-  `<div class="scr" id="sky-l4">${DONE_PANEL}</div>`
+const LOGIN_SCREENS = () => [
+  `<div class="scr" id="sky-l0"><label class="fl" id="sky-lf-em"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 8 8 6 8-6"/></svg><input id="sky-lin-em" type="email" inputmode="email" placeholder=" " autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span class="lb">${tr('তোমার ইমেইল', 'Email address')}</span><button class="cl" type="button" data-c="sky-lin-em" aria-label="${tr('মুছুন', 'Clear')}"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label><div class="chips"><button class="chip" data-d="gmail.com" type="button">@gmail.com</button><button class="chip" data-d="yahoo.com" type="button">@yahoo.com</button></div><div class="hint" id="sky-lem-h"></div>
+<div class="sky-other"><div class="or"><span>${tr('অথবা', 'or')}</span></div>
+<div class="tiles"><button class="tile" id="sky-b-google" type="button"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.4Z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23.5Z"/><path fill="#FBBC05" d="M5.6 14.2a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4l3.8-3Z"/><path fill="#EA4335" d="M12 5.4c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 7.4 9 5.4 12 5.4Z"/></svg><span>Google</span></button><button class="tile" id="sky-b-fb" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#29A9EB"/><path fill="#fff" d="M5.4 11.8l11.6-4.5c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.6-.6.2-.9z"/></svg><span>Telegram</span></button><button class="tile pk" id="sky-b-pass" type="button"><svg viewBox="0 0 24 24"><path d="M12 11v2.5c0 2.4-.9 4.6-2.6 6.3M16 12.5c0 3-.9 5.6-2.6 7.7M8 12.5V11a4 4 0 0 1 8 0M5 12.5V11a7 7 0 0 1 14 0v1.5c0 1.2-.1 2.4-.4 3.5M5 16c.5-1 .8-2.2.8-3.5"/></svg><span>${tr('পাসকি', 'Passkey')}</span></button></div>
+<button class="lnk" id="sky-b-signup" type="button">${tr('নতুন? সাইন আপ করো', 'New here? Sign up')}</button></div></div>`,
+  `<div class="scr" id="sky-l1"><label class="fl pwf" id="sky-lf-pw"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input id="sky-lin-pw" type="password" placeholder=" " autocomplete="current-password" enterkeyhint="done"><span class="lb">${tr('পাসওয়ার্ড', 'Password')}</span><button class="eye" data-t="sky-lin-pw" type="button" aria-label="${tr('পাসওয়ার্ড দেখাও', 'Show password')}" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></label><div class="hint" id="sky-lpw-h"></div><button class="lnk" id="sky-b-forgot" type="button">${tr('পাসওয়ার্ড ভুলে গেছ?', 'Forgot your password?')}</button></div>`,
+  `<div class="scr" id="sky-l2">${METHOD_CARDS()}</div>`,
+  `<div class="scr" id="sky-l3">${OTP_BOXES()}${LINK_PANEL()}</div>`,
+  `<div class="scr" id="sky-l4">${DONE_PANEL()}</div>`
 ];
 
-const CARD = `<main class="app" id="sky-app">${BACK}
-<section class="petwrap"><div class="bird" id="sky-bird" data-m="" data-p="">${SIGNUP_BIRD}</div>
-<div class="bubble" id="sky-bubble"><span id="sky-say"></span></div></section>
-<section class="stage" id="sky-stage"></section>
-<footer class="foot"><button class="cta" id="sky-cta" type="button" disabled><span id="sky-cta-t">পরের ধাপ</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></footer>
-<div class="cf" id="sky-cf"></div></main>`;
+const CARD = `<main class="app" id="sky-app">
+  <div class="sky-scene">
+    <div class="sky-horizon" aria-hidden="true"></div>
+    <div class="sky-mast"><div class="sky-brand">Admission <span>Sky</span></div></div>
+    <div class="petwrap">
+      <div class="bird" id="sky-bird" aria-hidden="true" data-m="" data-p="">${SIGNUP_BIRD}</div>
+      <div class="bubble" id="sky-bubble"><span id="sky-say"></span></div>
+    </div>
+  </div>
+  <div class="sky-content">
+    <header class="sky-head">${BACK}
+      <div class="sky-tracker">
+        <div class="sky-path"><span id="sky-mode"></span><span id="sky-count"></span></div>
+        <div class="sky-track" aria-hidden="true"><i id="sky-progress"></i></div>
+      </div>
+    </header>
+    <h1 id="sky-title" tabindex="-1" aria-describedby="sky-mode sky-count sky-say"></h1>
+    <section class="stage" id="sky-stage" aria-labelledby="sky-title"></section>
+    <footer class="foot">
+      <button class="cta" id="sky-cta" type="button" disabled>
+        <span id="sky-cta-t"></span><svg viewBox="0 0 24 24" aria-hidden="true" width="21" height="21" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </button>
+      <div id="sky-alternatives"></div>
+    </footer>
+  </div>
+  <div class="cf" id="sky-cf" aria-hidden="true"></div>
+</main>`;
 
 /* ---------------------------------------------------------------- helpers */
 const bridge = () => window.AdmissionSkyBridge || null;
 const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => {
-  const error = new Error('সংযোগ খুব ধীর, আবার চেষ্টা করো।');
+  const error = new Error(tr('সংযোগ খুব ধীর, আবার চেষ্টা করো।', 'Connection timed out. Please try again.'));
   error.userMessage = error.message;
   reject(error);
 }, ms))]);
 const host = () => document.getElementById('ah-sky-flow');
-const accountPage = () => document.getElementById('ah-account-page');
 
 const state = {
   mode: '', i: 0, busy: false, last: 0,
@@ -175,48 +174,48 @@ const state = {
   caps: null, resend: 45, resendTimer: null, link: false
 };
 
-let tT = 0, mT = 0, hovT = 0, idleT = 0, nameDone = false;
+let mT = 0, hovT = 0, idleT = 0, nameDone = false;
 
-const pal = n => {
-  const table = state.mode === 'login' ? LOGIN_PAL : SIGNUP_PAL;
-  const c = table[Math.min(n, table.length - 1)] || table[0];
-  const root = host();
-  if (!root) return;
-  root.style.setProperty('--t', c[0]);
-  root.style.setProperty('--p', c[1]);
-  root.style.setProperty('--q', c[2]);
-  // Keep the page behind the design the same blended colour, so the strips above
-  // and below the phone surface never show an unrelated white.
-  if (accountPage()) accountPage().style.setProperty('--ah-sky-blend', c[0]);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', c[0]);
+const paintStep = n => {
+  const [title, action, prompt] = steps()[n];
+  const login = state.mode === 'login';
+  const verify = login && n >= 2;
+  const total = login ? 2 : 7;
+  const current = Math.min(total, n + 1 - (verify ? 2 : 0));
+  $('sky-title').textContent = title;
+  $('sky-mode').textContent = verify ? tr('যাচাই', 'Verification') : login ? tr('সাইন ইন', 'Sign in') : tr('সাইন আপ', 'Sign up');
+  $('sky-count').textContent = tr(`ধাপ ${bn(current)} / ${bn(total)}`, `Step ${current} of ${total}`);
+  $('sky-progress').style.width = `${100 * current / total}%`;
+  $('sky-cta-t').textContent = action;
+  $('sky-alternatives').hidden = n !== 0;
+  host().querySelector('.sky-head').hidden = n === lastScreen();
+  host().querySelector('.sky-content').scrollTop = 0;
+  talk(prompt);
+  if (!host().hidden) $('sky-title').focus({ preventScroll: true });
 };
 
 /* ---- bird ---- */
 const mood = m => { const b = $('sky-bird'); if (b) b.dataset.m = m || ''; };
 const look = (x, y) => { const b = $('sky-bird'); if (b) { b.style.setProperty('--lx', x + 'px'); b.style.setProperty('--ly', y + 'px'); } };
 const kick = (c, ms) => { const b = $('sky-bird'); if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); setTimeout(() => b.classList.remove(c), ms || 700); };
-const talk = t => {
-  const b = $('sky-bird'), say = $('sky-say');
-  if (!b || !say) return;
-  clearInterval(tT); say.textContent = '';
-  let k = 0; b.classList.add('talk');
-  tT = setInterval(() => { k++; say.textContent = t.slice(0, k); if (k >= t.length) { clearInterval(tT); b.classList.remove('talk'); } }, 28);
+// Do not split Bengali graphemes or keep the user waiting for the prompt.
+const talk = text => {
+  const say = $('sky-say');
+  if (say) say.textContent = text;
+  mimic();
 };
 const mimic = () => { const b = $('sky-bird'); if (!b) return; b.classList.add('talk'); clearTimeout(mT); mT = setTimeout(() => b.classList.remove('talk'), 240); };
 const fly = r => { const b = $('sky-bird'); if (!b) return; b.classList.remove('flyin', 'flyinr'); void b.offsetWidth; b.classList.add(r ? 'flyinr' : 'flyin', 'flying'); setTimeout(() => b.classList.remove('flyin', 'flyinr', 'flying'), 1250); };
 const hover = () => { const b = $('sky-bird'); if (!b) return; b.classList.remove('hov'); void b.offsetWidth; b.classList.add('hov', 'flying'); setTimeout(() => b.classList.remove('hov', 'flying'), 2250); };
-const wake = () => { clearInterval(hovT); hovT = setInterval(() => { const a = document.activeElement; if (state.i < state.last && !state.busy && !(a && a.tagName === 'INPUT')) hover(); }, 9500); };
+const wake = () => { clearInterval(hovT); hovT = setInterval(() => { const a = document.activeElement; if (!host()?.hidden && state.i < state.last && !state.busy && !(a && a.tagName === 'INPUT')) hover(); }, 9500); };
 const eyes = n => { const b = $('sky-bird'); if (b) b.style.setProperty('--eye', (1 + Math.min(n, 12) * .014).toFixed(3)); };
 
-const first = () => (state.name.trim().split(/\s+/)[0] || 'বন্ধু');
+const first = () => (state.name.trim().split(/\s+/)[0] || tr('বন্ধু', 'friend'));
 
 /* ---- screen control ---- */
 const screens = () => [...host().querySelectorAll('.scr')];
 const cta = () => $('sky-cta');
-const ctaTable = () => (state.mode === 'login' ? LOGIN_CTA : SIGNUP_CTA);
 const propTable = () => (state.mode === 'login' ? LOGIN_PROP : SIGNUP_PROP);
-const sayTable = () => (state.mode === 'login' ? LOGIN_SAY : SIGNUP_SAY);
 const lastScreen = () => (state.mode === 'login' ? 4 : 7);
 
 const refresh = () => {
@@ -248,10 +247,12 @@ const go = n => {
   const prev = state.i;
   state.i = n;
   hideKb();
-  pal(n);
-  screens().forEach((el, k) => { el.classList.toggle('on', k === n); el.classList.toggle('l', k < n); });
-  const label = $('sky-cta-t');
-  if (label) label.textContent = (n === 6 && state.link) || (n === 3 && state.mode === 'login' && state.link) ? 'যাচাই করো' : (ctaTable()[n] || '');
+  screens().forEach((el, k) => {
+    el.classList.toggle('on', k === n);
+    el.toggleAttribute('inert', k !== n);
+    el.setAttribute('aria-hidden', String(k !== n));
+    if (k === n) el.scrollTop = 0;
+  });
   const button = cta();
   if (button) button.classList.toggle('hide', n === lastScreen());
   const back = $('sky-back');
@@ -264,8 +265,7 @@ const go = n => {
   const b = $('sky-bird');
   if (b) b.dataset.p = propTable()[Math.min(n, propTable().length - 1)];
   mood(''); look(0, 0); eyes(0); fly(n < prev);
-  const say = sayTable()[Math.min(n, sayTable().length - 1)];
-  if (say) talk(say());
+  paintStep(n);
   refresh();
   if (state.mode === 'login') {
     if (n === 2) setMethodCopy();
@@ -279,7 +279,7 @@ const go = n => {
 
 const setMethodCopy = () => {
   const node = $('sky-mm');
-  if (node) node.textContent = state.email ? `কোড যাবে ${state.email}` : 'কোড যাবে তোমার ইমেইলে';
+  if (node) node.textContent = state.email ? tr(`কোড যাবে ${state.email}`, `Send a code to ${state.email}`) : tr('কোড যাবে তোমার ইমেইলে', 'Receive a code by email');
 };
 
 const hideKb = () => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); };
@@ -299,7 +299,7 @@ const startOtp = () => {
 
 const beginChallenge = async () => {
   const api = bridge();
-  if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+  if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
   setBusy(true);
   try {
     const result = await within(state.method === 'telegram' ? api.startTelegram() : api.startEmail(), 150000);
@@ -311,18 +311,18 @@ const beginChallenge = async () => {
     state.resend = Number(result.resendAfter || 45);
     refresh();
     const label = $('sky-cta-t');
-    if (label && state.link) label.textContent = 'যাচাই করো';
+    if (label && state.link) label.textContent = tr('যাচাই করো', 'Verify');
     const hint = $('sky-ot-h');
     if (hint) {
       hint.className = 'hint ok';
       hint.textContent = state.link ? ''
         : state.method === 'telegram'
-        ? 'টেলিগ্রামের অফিসিয়াল বটে ৬ সংখ্যার কোড এসেছে'
-        : (result.emailMasked ? `কোড পাঠানো হয়েছে ${result.emailMasked}` : 'কোড তোমার ইমেইলে পাঠানো হয়েছে');
+        ? tr('টেলিগ্রামের অফিসিয়াল বটে ৬ সংখ্যার কোড এসেছে', 'Check the official Telegram bot for your six-digit code.')
+        : (result.emailMasked ? tr(`কোড পাঠানো হয়েছে ${result.emailMasked}`, `Code sent to ${result.emailMasked}`) : tr('কোড তোমার ইমেইলে পাঠানো হয়েছে', 'Check your email for your code.'));
     }
     startResendCountdown(state.resend);
   } catch (error) {
-    fail(api.friendly ? api.friendly(error) : 'কোড পাঠানো যায়নি, আবার চেষ্টা করো।');
+    fail(api.friendly ? api.friendly(error) : tr('কোড পাঠানো যায়নি, আবার চেষ্টা করো।', 'Could not send a code. Try again.'));
   } finally { setBusy(false); }
 };
 
@@ -332,12 +332,12 @@ const startResendCountdown = seconds => {
   let t = Math.max(1, Math.ceil(seconds || 45));
   clearInterval(state.resendTimer);
   rb.disabled = true;
-  rt.textContent = `আবার পাঠানো যাবে ${bn(t)} সেকেন্ড পর `;
+  rt.textContent = tr(`আবার পাঠানো যাবে ${bn(t)} সেকেন্ড পর `, `Resend in ${t}s `);
   if (u) { u.style.transition = 'none'; u.style.transform = 'scaleX(1)'; requestAnimationFrame(() => requestAnimationFrame(() => { u.style.transition = `transform ${t}s linear`; u.style.transform = 'scaleX(0)'; })); }
   state.resendTimer = setInterval(() => {
     t--;
-    if (t <= 0) { clearInterval(state.resendTimer); rt.textContent = 'কোড পাওনি? '; rb.disabled = false; }
-    else rt.textContent = `আবার পাঠানো যাবে ${bn(t)} সেকেন্ড পর `;
+    if (t <= 0) { clearInterval(state.resendTimer); rt.textContent = tr('কোড পাওনি? ', 'No code yet? '); rb.disabled = false; }
+    else rt.textContent = tr(`আবার পাঠানো যাবে ${bn(t)} সেকেন্ড পর `, `Resend in ${t}s `);
   }, 1000);
 };
 
@@ -351,7 +351,7 @@ const showLink = () => {
   if (tmr) tmr.style.display = link ? 'none' : '';
   if (rs) rs.style.display = link ? 'none' : '';
   const p = $('sky-lk-p');
-  if (p && state.email) p.textContent = `লিংক পাঠানো হয়েছে ${state.email}-এ। Inbox বা Spam-এ দেখে ট্যাপ করো, তারপর নিচের বোতাম চাপো।`;
+  if (p && state.email) p.textContent = tr(`লিংক পাঠানো হয়েছে ${state.email}-এ। ইনবক্স বা স্প্যাম ফোল্ডার দেখো।`, `Open the link sent to ${state.email}. Check your spam folder too.`);
 };
 
 const checkLink = async () => {
@@ -368,9 +368,9 @@ const checkLink = async () => {
       go(lastScreen());
       return;
     }
-    fail('এখনো যাচাই হয়নি, ইমেইলের লিংকে ট্যাপ করে আবার চেষ্টা করো।');
+    fail(tr('এখনো যাচাই হয়নি, ইমেইলের লিংকে ট্যাপ করে আবার চেষ্টা করো।', 'Not verified yet. Open the email link and try again.'));
   } catch (error) {
-    fail(api.friendly ? api.friendly(error) : 'যাচাই করা যায়নি, আবার চেষ্টা করো।');
+    fail(api.friendly ? api.friendly(error) : tr('যাচাই করা যায়নি, আবার চেষ্টা করো।', 'Verification failed. Please try again.'));
   } finally { setBusy(false); }
 };
 
@@ -384,7 +384,7 @@ const verifyCode = async () => {
   const code = otpBoxes().map(o => o.value).join('');
   if (code.length < 6 || state.busy) return;
   const api = bridge();
-  if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+  if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
   setBusy(true);
   const otp = $('sky-otp');
   try {
@@ -393,13 +393,13 @@ const verifyCode = async () => {
     if (otp) { otp.classList.add('ok'); [...otp.querySelectorAll('.od')].forEach((e, k) => e.style.setProperty('--k', k)); }
     mood('happy'); kick('hop');
     const hint = $('sky-ot-h');
-    if (hint) { hint.className = 'hint ok'; hint.textContent = 'যাচাই সফল হয়েছে!'; }
+    if (hint) { hint.className = 'hint ok'; hint.textContent = tr('যাচাই সফল হয়েছে!', 'Verified!'); }
     setTimeout(() => { api.finish(); go(lastScreen()); }, 900);
   } catch (error) {
     if (otp) { otp.classList.remove('bad'); void otp.offsetWidth; otp.classList.add('bad'); }
     mood('sad'); kick('shake');
     const hint = $('sky-ot-h');
-    if (hint) { hint.className = 'hint err'; hint.textContent = api.friendly ? api.friendly(error) : 'কোডটা মেলেনি, আবার চেষ্টা করো'; }
+    if (hint) { hint.className = 'hint err'; hint.textContent = api.friendly ? api.friendly(error) : tr('কোডটা মেলেনি, আবার চেষ্টা করো', 'That code did not match. Try again.'); }
     setTimeout(() => { if (otp) otp.classList.remove('bad'); mood(''); fill([]); refresh(); }, 900);
   } finally { setBusy(false); }
 };
@@ -457,7 +457,7 @@ const back = () => {
 
 const submitSignup = async () => {
   const api = bridge();
-  if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+  if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
   setBusy(true);
   const button = cta();
   if (button) button.classList.add('busy');
@@ -487,26 +487,26 @@ const submitSignup = async () => {
         const hint = $('sky-em-h');
         if (!hint) return;
         hint.className = 'hint err';
-        hint.textContent = 'এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে। ';
+        hint.textContent = tr('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে। ', 'That email already has an account. ');
         const link = document.createElement('button');
         link.type = 'button';
-        link.textContent = 'সাইন ইন করো →';
+        link.textContent = tr('সাইন ইন করো →', 'Sign in →');
         link.style.cssText = 'border:0;background:none;color:var(--p);font-weight:700;padding:0;text-decoration:underline';
         link.addEventListener('click', () => open('login', { email: existing }));
         hint.append(link);
       }, 60);
-      talk('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে!');
+      talk(tr('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে!', 'That email already has an account.'));
       mood('sad'); kick('shake');
       setTimeout(() => mood(''), 1200);
       return;
     }
-    fail(api.friendly ? api.friendly(error) : 'অ্যাকাউন্ট তৈরি করা যায়নি, আবার চেষ্টা করো।');
+    fail(api.friendly ? api.friendly(error) : tr('অ্যাকাউন্ট তৈরি করা যায়নি, আবার চেষ্টা করো।', 'Could not create your account. Please try again.'));
   }
 };
 
 const doLogin = async () => {
   const api = bridge();
-  if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+  if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
   setBusy(true);
   const button = cta();
   if (button) button.classList.add('busy');
@@ -529,7 +529,7 @@ const doLogin = async () => {
     if (button) button.classList.remove('busy');
     setBusy(false);
     const hint = $('sky-lpw-h');
-    if (hint) { hint.className = 'hint err'; hint.textContent = api.friendly ? api.friendly(error) : 'ঢোকা যায়নি, আবার চেষ্টা করো।'; }
+    if (hint) { hint.className = 'hint err'; hint.textContent = api.friendly ? api.friendly(error) : tr('ঢোকা যায়নি, আবার চেষ্টা করো।', 'Sign-in failed. Try again.'); }
     mood('sad'); kick('shake');
     const field = $('sky-lf-pw');
     if (field) field.classList.add('bad');
@@ -550,8 +550,8 @@ const passwordCheck = () => {
   const f2 = $('sky-f-pw2');
   if (f2) { f2.classList.toggle('good', !!match && state.pw.length >= 8); f2.classList.toggle('bad', !!state.pw2 && !match); }
   const hint = $('sky-pw-h');
-  if (hint) hint.textContent = state.pw.length && state.pw.length < 8 ? `আরও ${bn(8 - state.pw.length)} অক্ষর লাগবে`
-    : (state.pw2 && !match ? 'দুটো পাসওয়ার্ড মিলছে না' : (match ? 'দারুণ, মিলে গেছে!' : ''));
+  if (hint) hint.textContent = state.pw.length && state.pw.length < 8 ? tr(`আরও ${bn(8 - state.pw.length)} অক্ষর লাগবে`, `${8 - state.pw.length} more required`)
+    : (state.pw2 && !match ? tr('দুটো পাসওয়ার্ড মিলছে না', 'Passwords do not match.') : (match ? tr('পাসওয়ার্ড মিলেছে।', 'Passwords match.') : ''));
   if (match && state.pw.length >= 8) { mood('happy'); setTimeout(() => { if (document.activeElement === pw2) mood('cover'); }, 900); }
   kick('peck', 250);
   refresh();
@@ -568,14 +568,35 @@ const ageLabel = () => {
   const n = new Date(), b = new Date(state.y, state.m, state.d);
   let a = n.getFullYear() - b.getFullYear();
   if (n < new Date(n.getFullYear(), state.m, state.d)) a--;
-  node.textContent = `${bn(state.d)} ${MONTHS[state.m]} ${bn(state.y)} · বয়স ${bn(a)} বছর`;
+  node.textContent = tr(`${bn(state.d)} ${months()[state.m]} ${bn(state.y)} · বয়স ${bn(a)} বছর`, `${state.d} ${months()[state.m]} ${state.y} · Age ${a}`);
 };
 
 const buildWheel = (el, items, sel, onPick) => {
   el.innerHTML = '<div class="pad"></div>' + items.map(t => `<div class="it">${t}</div>`).join('') + '<div class="pad"></div>';
   const its = [...el.querySelectorAll('.it')];
   let tm, last = -1;
-  const mark = k => its.forEach((e, j) => e.classList.toggle('sel', j === k));
+  const names = { d: tr('দিন','Day'), m: tr('মাস','Month'), y: tr('বছর','Year') };
+  el.tabIndex = 0;
+  el.setAttribute('role', 'spinbutton');
+  el.setAttribute('aria-label', names[el.id.slice(-1)]);
+  el.setAttribute('aria-valuemin', '1');
+  el.setAttribute('aria-valuemax', String(items.length));
+  const mark = k => {
+    its.forEach((e, j) => e.classList.toggle('sel', j === k));
+    el.setAttribute('aria-valuenow', String(k + 1));
+    el.setAttribute('aria-valuetext', items[k]);
+  };
+  el.addEventListener('keydown', e => {
+    const k = Math.round(el.scrollTop / 44);
+    const positions = { ArrowUp: k - 1, ArrowDown: k + 1, Home: 0, End: items.length - 1 };
+    if (!Object.hasOwn(positions, e.key)) return;
+    e.preventDefault();
+    el.scrollTop = Math.min(items.length - 1, Math.max(0, positions[e.key])) * 44;
+  });
+  el.addEventListener('click', e => {
+    const k = its.indexOf(e.target);
+    if (k !== -1) el.scrollTop = k * 44;
+  });
   el.scrollTop = sel * 44; mark(sel);
   el.addEventListener('scroll', () => {
     const k = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / 44)));
@@ -592,7 +613,7 @@ const setupDob = () => {
   const cd = $('sky-c-d'), cm = $('sky-c-m'), cy = $('sky-c-y');
   if (!cd || !cm || !cy) return;
   const wd = buildWheel(cd, Array.from({ length: 31 }, (_, k) => bn(k + 1)), state.d - 1, k => { state.d = Math.min(k + 1, dim()); if (k + 1 > dim()) wd.set(state.d - 1); ageLabel(); refresh(); });
-  buildWheel(cm, MONTHS, state.m, k => { state.m = k; if (state.d > dim()) { state.d = dim(); wd.set(state.d - 1); } ageLabel(); refresh(); });
+  buildWheel(cm, months(), state.m, k => { state.m = k; if (state.d > dim()) { state.d = dim(); wd.set(state.d - 1); } ageLabel(); refresh(); });
   buildWheel(cy, YEARS.map(bn), YEARS.indexOf(state.y), k => { state.y = YEARS[k]; if (state.d > dim()) { state.d = dim(); wd.set(state.d - 1); } ageLabel(); refresh(); });
   ageLabel();
 };
@@ -616,8 +637,16 @@ const wireInstitution = (kind, inputId, boxId) => {
     refresh();
     if (q.length < 2) { box.classList.remove('show'); box.innerHTML = ''; return; }
     const matches = matchInstitutions(q, kind);
-    box.innerHTML = matches.map(item => `<button type="button" data-n="${item.name}">${item.name}</button>`).join('')
-      + `<button type="button" data-n="${q}">‘${q}’ যোগ করো</button>`;
+    // Institution names, including free text, are labels rather than markup.
+    const option = (name, label) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.n = name;
+      button.textContent = label;
+      return button;
+    };
+    box.replaceChildren(...matches.map(item => option(item.name, item.name)),
+      option(q, tr(`‘${q}’ যোগ করো`, `Add “${q}”`)));
     box.classList.add('show');
     kick('peck', 250); mimic(); look(0, 6);
   };
@@ -665,7 +694,7 @@ const confetti = () => {
 const celebrate = () => {
   mood('cheer'); kick('loop', 1800);
   const h = $('sky-dn-h');
-  if (h) h.textContent = `স্বাগতম, ${first()}!`;
+  if (h) h.textContent = tr(`স্বাগতম, ${first()}!`, `Welcome, ${first()}!`);
   confetti(); setTimeout(confetti, 1000);
 };
 
@@ -682,15 +711,42 @@ const build = () => {
   // The bird, bubble and footer are shared; only the screens change per mode.
   if (!$('sky-app')) root.innerHTML = CARD;
   const stage = $('sky-stage');
-  stage.innerHTML = (state.mode === 'login' ? LOGIN_SCREENS : SIGNUP_SCREENS).join('');
+  const login = state.mode === 'login';
+  const alternatives = $('sky-alternatives');
+  alternatives.replaceChildren();
+  stage.innerHTML = (login ? LOGIN_SCREENS() : SIGNUP_SCREENS()).join('');
+  if (login) {
+    alternatives.append(stage.querySelector('.sky-other'));
+    $('sky-b-pass').hidden = state.caps?.passkey === false;
+  } else {
+    const signIn = document.createElement('button');
+    signIn.type = 'button';
+    signIn.className = 'lnk';
+    signIn.textContent = tr('আগেই অ্যাকাউন্ট খুলেছ? সাইন ইন', 'Already registered? Sign in');
+    signIn.addEventListener('click', () => bridge()?.showLogin?.());
+    alternatives.append(signIn);
+  }
+  $('sky-back').setAttribute('aria-label', tr('পেছনে', 'Back'));
+  stage.querySelectorAll('.hint').forEach((hint, i) => {
+    hint.id ||= `sky-field-hint-${i}`;
+    hint.setAttribute('role', 'status');
+    hint.closest('.scr').querySelectorAll('input').forEach(input => input.setAttribute('aria-describedby', hint.id));
+  });
+  stage.querySelectorAll('.fl').forEach(field => {
+    const label = field.querySelector('.lb');
+    label.id = `${field.id}-label`;
+    field.querySelector('input').setAttribute('aria-labelledby', label.id);
+  });
 
   cta().addEventListener('click', next);
   $('sky-back').addEventListener('click', back);
-  host().querySelectorAll('.cl').forEach(b => b.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    const t = $(b.dataset.c);
-    t.value = ''; t.dispatchEvent(new Event('input')); t.focus();
-  }));
+  host().querySelectorAll('.cl').forEach(b => {
+    b.addEventListener('pointerdown', event => event.preventDefault());
+    b.addEventListener('click', () => {
+      const input = $(b.dataset.c);
+      input.value = ''; input.dispatchEvent(new Event('input')); input.focus();
+    });
+  });
 
   if (state.mode === 'login') bindLogin();
   else bindSignup();
@@ -700,6 +756,7 @@ const build = () => {
     b.addEventListener('click', () => {
       const t = $(b.dataset.t);
       t.type = t.type === 'password' ? 'text' : 'password';
+      b.setAttribute('aria-pressed', String(t.type === 'text'));
       mood(t.type === 'text' ? 'wow' : 'cover');
       setTimeout(() => { if (document.activeElement === t && t.type === 'password') mood('cover'); }, 500);
     });
@@ -709,22 +766,28 @@ const build = () => {
     if (state.busy) return;
     state.method = c.dataset.m;
     markMethod(); kick('hop');
-    talk(state.method === 'email' ? 'ইমেইলেই কোড পাঠাব!' : 'টেলিগ্রামে কোড পাঠাব!');
+    talk(state.method === 'email' ? tr('ইমেইলেই কোড পাঠাব!', 'Send the code by email.') : tr('টেলিগ্রামে কোড পাঠাব!', 'Send the code by Telegram.'));
     setMethodCopy();
   }));
 
   bindOtp();
   if (globals) { wake(); return; }
   globals = true;
-  document.addEventListener('pointerdown', e => { if (!e.target.closest('input,.fl,.chip,button,.sbtn')) hideKb(); });
-  $('sky-stage').addEventListener('touchmove', hideKb, { passive: true });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); hideKb(); } });
+  root.addEventListener('pointerdown', e => { if (!e.target.closest('input,.fl,button')) hideKb(); });
+  stage.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
+    event.preventDefault();
+    // Enter advances local text steps only; never send credentials or a code.
+    if (['sky-in-name', 'sky-in-em', 'sky-lin-em'].includes(event.target.id) && !cta().disabled) next();
+    else if (event.target.id === 'sky-in-pw') $('sky-in-pw2').focus();
+    else hideKb();
+  });
   if (window.visualViewport) {
     // --vh only follows the visual viewport while a flow field is focused and the keyboard is really
     // up. Otherwise it is removed and the CSS falls back to 100dvh, so a stale (keyboard-sized) height
     // can never leave the bottom third of the screen empty after the keyboard closes.
     const fit = () => {
-      const h = host(); if (!h) return;
+      const h = host(); if (!h || h.hidden) return;
       const vv = window.visualViewport, a = document.activeElement;
       const typing = !!(a && a.tagName === 'INPUT' && h.contains(a));
       if (typing && vv.height < window.innerHeight * 0.88) h.style.setProperty('--vh', vv.height + 'px');
@@ -757,33 +820,8 @@ const build = () => {
       else if (br.bottom > sr.bottom - 10) delta = br.bottom - sr.bottom + 14;
       if (Math.abs(delta) > 3) scr.scrollBy({ top: delta, behavior: reduce() ? 'auto' : 'smooth' });
     };
-    // Keyboard up: the stage fills the space between the bubble and the Next button (CSS), and the
-    // Next button sits just above the keyboard. The big bird stays ("roomy") whenever the active
-    // screen still fits with it; only when it would not fit does the bird shrink to the corner.
-    // Measured synchronously in one frame (try roomy -> check overflow), so nothing flickers.
-    const fitStage = () => {
-      const app = appEl(), stage = $('sky-stage');
-      if (stage) stage.style.height = '';
-      if (!app) return;
-      if (app.dataset.kb !== '1') { delete app.dataset.kbroomy; app.style.removeProperty('--kbbird'); return; }
-      const scr = stage && stage.querySelector('.scr.on');
-      if (!scr) return;
-      app.style.removeProperty('--kbbird');
-      app.dataset.kbroomy = '1';
-      // Size the big bird to the free space: grow into a gap, shrink when tight (aspect 1:1, so the
-      // width change is the height change). Only if even 56px does not fit does it go to the corner.
-      const top = scr.getBoundingClientRect().top;
-      let bottom = top;
-      for (const child of scr.children) { const r = child.getBoundingClientRect(); if (r.height > 0) bottom = Math.max(bottom, r.bottom); }
-      const need = bottom - top + (parseFloat(getComputedStyle(scr).paddingBottom) || 0);
-      const bird = $('sky-bird'), w = bird ? bird.getBoundingClientRect().width : 0;
-      if (w) {
-        const nw = Math.max(56, Math.min(170, Math.floor(w - (need - scr.clientHeight) - 8)));
-        if (Math.abs(nw - w) > 2) app.style.setProperty('--kbbird', nw + 'px');
-      }
-      if (scr.scrollHeight > scr.clientHeight + 2 || scr.clientHeight < 96) { delete app.dataset.kbroomy; app.style.removeProperty('--kbbird'); }
-    };
-    const placeLater = () => { placeTimers.forEach(clearTimeout); placeTimers = [60, 380, 800].map(ms => setTimeout(() => { fitStage(); place(); }, ms)); };
+    // CSS owns sizing; scroll the editing field into view after the keyboard moves.
+    const placeLater = () => { placeTimers.forEach(clearTimeout); placeTimers = [60, 380, 800].map(ms => setTimeout(place, ms)); };
     const setKb = on => {
       const app = appEl();
       if (!app || (app.dataset.kb === '1') === on) return;
@@ -793,7 +831,6 @@ const build = () => {
       const pageEl = hostEl && hostEl.parentElement;
       if (on) { app.dataset.kb = '1'; if (hostEl) hostEl.dataset.kb = '1'; if (pageEl) pageEl.dataset.skyKb = '1'; }
       else { delete app.dataset.kb; if (hostEl) delete hostEl.dataset.kb; if (pageEl) delete pageEl.dataset.skyKb; }
-      fitStage();
       if (bird && first && !reduce() && bird.animate) {
         const last = bird.getBoundingClientRect();
         if (last.width) {
@@ -812,9 +849,10 @@ const build = () => {
     // and the Next button stays high). With no field focused, the page-level helper in
     // ios-chrome.js restores the full height (the flow itself never touches html/body).
     const settle = force => {
+      if (root.hidden) return;
       if (window.AhViewport) window.AhViewport.settle(force);
       [150, 500, 1100].forEach(ms => setTimeout(() => {
-        if (editing() && !force) return;
+        if (root.hidden || (editing() && !force)) return;
         if (host()) host().style.removeProperty('--vh');
         window.scrollTo(0, 0);
       }, ms));
@@ -834,19 +872,13 @@ const build = () => {
     };
     const evalKb = () => {
       clearTimeout(kbTimer);
-      if (editing()) { setKb(true); placeLater(); reeval(); return; }
+      if (editing()) { setKb(kbVisible()); placeLater(); reeval(); return; }
       // focus often hops straight to the next field; only leave compact mode if it stays empty
       kbTimer = setTimeout(() => { if (!editing()) { setKb(false); settle(false); } }, 160);
     };
-    document.addEventListener('focusin', evalKb, true);
-    document.addEventListener('focusout', evalKb, true);
-    document.addEventListener('input', () => { if (!editing()) return; clearTimeout(inTimer); inTimer = setTimeout(() => { fitStage(); place(); }, 220); }, true);
-    try {
-      let stageTimer = 0;
-      const refit = () => { clearTimeout(stageTimer); stageTimer = setTimeout(fitStage, 90); };
-      const watch = () => { const st = $('sky-stage'); if (st) new MutationObserver(refit).observe(st, { attributes: true, attributeFilter: ['class', 'hidden'], childList: true, subtree: true }); return !!st; };
-      if (!watch()) { let tries = 0; const t = setInterval(() => { if (watch() || ++tries > 40) clearInterval(t); }, 250); }
-    } catch (_) {}
+    root.addEventListener('focusin', evalKb, true);
+    root.addEventListener('focusout', evalKb, true);
+    root.addEventListener('input', () => { if (!editing()) return; clearTimeout(inTimer); inTimer = setTimeout(place, 220); }, true);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', () => {
       if (editing()) { reeval(); placeLater(); return; }
       const app = appEl();
@@ -871,17 +903,28 @@ const build = () => {
   wake();
 };
 
+const emailBlur = event => {
+  mood(''); look(0, 0);
+  const field = event.currentTarget;
+  if (!field.value.trim() || EMAIL_RE.test(field.value.trim())) return;
+  const hint = field.closest('.scr').querySelector('.hint');
+  field.setAttribute('aria-invalid', 'true');
+  hint.className = 'hint err';
+  hint.textContent = tr('সঠিক ইমেইল লিখো, যেমন name@example.com', 'Enter a valid email, e.g. name@example.com');
+};
+
 const bindLogin = () => {
   const em = $('sky-lin-em');
   em.addEventListener('focus', () => { mood('listen'); look(0, 6); });
-  em.addEventListener('blur', () => { mood(''); look(0, 0); });
+  em.addEventListener('blur', emailBlur);
   em.addEventListener('input', () => {
     state.email = em.value.trim();
     const ok = emailAcceptable(state.email);
     const blocked = EMAIL_RE.test(state.email) && !ok;
     $('sky-lf-em').classList.toggle('good', ok);
     $('sky-lem-h').className = blocked ? 'hint err' : 'hint';
-    $('sky-lem-h').textContent = blocked ? disposableMessage() : ok ? 'চমৎকার, ঠিকানাটা ঠিক আছে' : '';
+    $('sky-lem-h').textContent = blocked ? disposableMessage() : '';
+    em.setAttribute('aria-invalid', String(blocked));
     kick('peck', 250); mimic(); look(Math.max(-6, Math.min(6, state.email.length * .4 - 6)), 6);
     if (ok) { mood('happy'); setTimeout(() => { if (document.activeElement === em) mood('listen'); }, 800); } else mood('listen');
     refresh();
@@ -898,35 +941,35 @@ const bindLogin = () => {
   const provider = async (name, label, call) => {
     if (state.busy) return;
     const api = bridge();
-    if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+    if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
     setBusy(true); mood('listen'); talk(label);
     try {
       const done = await call(api);
-      if (!done) { mood(''); $('sky-lem-h').className = 'hint err'; $('sky-lem-h').textContent = `${name} সাইন-ইন সম্পন্ন হয়নি, ইমেইল দিয়ে চেষ্টা করো।`; return; }
+      if (!done) { mood(''); $('sky-lem-h').className = 'hint err'; $('sky-lem-h').textContent = tr(`${name} সাইন-ইন সম্পন্ন হয়নি, ইমেইল দিয়ে চেষ্টা করো।`, `${name} sign-in failed. Try using email.`); return; }
       api.finish(); go(4);
     } catch (error) {
       $('sky-lem-h').className = 'hint err';
-      $('sky-lem-h').textContent = api.friendly ? api.friendly(error) : `${name} সাইন-ইন সম্পন্ন হয়নি, ইমেইল দিয়ে চেষ্টা করো।`;
+      $('sky-lem-h').textContent = api.friendly ? api.friendly(error) : tr(`${name} সাইন-ইন সম্পন্ন হয়নি, ইমেইল দিয়ে চেষ্টা করো।`, `${name} sign-in failed. Try using email.`);
     } finally { setBusy(false); }
   };
-  $('sky-b-google').addEventListener('click', () => provider('Google', 'গুগলের সাথে যুক্ত হচ্ছি…', api => api.google()));
-  $('sky-b-fb').addEventListener('click', () => provider('Telegram', 'টেলিগ্রামে যাচ্ছি…', api => (api.telegram ? api.telegram() : false)));
-  $('sky-b-pass').addEventListener('click', () => provider('Passkey', 'আঙুল বা মুখ দিয়ে নিশ্চিত করো…', api => api.passkey()));
+  $('sky-b-google').addEventListener('click', () => provider('Google', tr('গুগলের সাথে যুক্ত হচ্ছি…', 'Connecting to Google…'), api => api.google()));
+  $('sky-b-fb').addEventListener('click', () => provider('Telegram', tr('টেলিগ্রামে যাচ্ছি…', 'Opening Telegram…'), api => (api.telegram ? api.telegram() : false)));
+  $('sky-b-pass').addEventListener('click', () => provider('Passkey', tr('আঙুল বা মুখ দিয়ে নিশ্চিত করো…', 'Confirm with your passkey…'), api => api.passkey()));
 
   $('sky-b-forgot').addEventListener('click', async () => {
     if (state.busy) return;
     const api = bridge();
-    if (!api) return fail('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।');
+    if (!api) return fail(tr('Account সেবা পাওয়া যাচ্ছে না, পেজটি একবার refresh করো।', 'Account service unavailable. Refresh the page and try again.'));
     const email = em.value.trim();
-    if (!emailAcceptable(email)) { $('sky-lem-h').className = 'hint err'; $('sky-lem-h').textContent = EMAIL_RE.test(email) ? disposableMessage() : 'আগে তোমার ইমেইলটা লিখো।'; em.focus(); return; }
+    if (!emailAcceptable(email)) { $('sky-lem-h').className = 'hint err'; $('sky-lem-h').textContent = EMAIL_RE.test(email) ? disposableMessage() : tr('আগে তোমার ইমেইলটা লিখো।', 'Enter your email first.'); em.focus(); return; }
     setBusy(true);
     try {
       await api.forgot(email);
       $('sky-lpw-h').className = 'hint ok';
-      $('sky-lpw-h').textContent = 'রিসেট লিংক পাঠানোর চেষ্টা করা হয়েছে, ইনবক্স দেখো।';
+      $('sky-lpw-h').textContent = tr('রিসেট লিংক পাঠানোর চেষ্টা করা হয়েছে, ইনবক্স দেখো।', 'Check your inbox for a reset link.');
     } catch (error) {
       $('sky-lpw-h').className = 'hint err';
-      $('sky-lpw-h').textContent = api.friendly ? api.friendly(error) : 'এখন পাঠানো যাচ্ছে না, একটু পরে চেষ্টা করো।';
+      $('sky-lpw-h').textContent = api.friendly ? api.friendly(error) : tr('এখন পাঠানো যাচ্ছে না, একটু পরে চেষ্টা করো।', 'Please try again later.');
     } finally { setBusy(false); }
   });
   $('sky-b-signup').addEventListener('click', () => { const api = bridge(); if (api) api.showSignup(); });
@@ -950,7 +993,7 @@ const bindSignup = () => {
     eyes(0); look(0, 0);
     if (state.name.trim().length >= 2 && !nameDone) {
       nameDone = true; mood('happy'); kick('clap', 1500);
-      talk(`বুঝেছি! তুমি ${first()}। কী সুন্দর নাম!`);
+      talk(tr(`স্বাগতম, ${first()}!`, `Welcome, ${first()}!`));
       setTimeout(() => { if (state.i === 0) mood(''); }, 2200);
     } else mood('');
   });
@@ -960,32 +1003,34 @@ const bindSignup = () => {
   host().querySelectorAll('#sky-lv .chip').forEach(c => c.addEventListener('click', () => {
     host().querySelectorAll('#sky-lv .chip').forEach(x => x.classList.remove('sel'));
     c.classList.add('sel');
+    $('sky-lv').querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', String(el === c)));
     state.level = c.dataset.v;
     $('sky-sf').style.display = 'block';
     $('sky-cwrap').style.display = state.level === 'SSC' ? 'none' : 'block';
     kick('hop'); mood('happy'); setTimeout(() => mood(''), 900);
-    talk(state.level === 'SSC' ? 'ঠিক আছে! তোমার স্কুলটা খুঁজে নাও।' : 'দারুণ! স্কুল আর কলেজ দুটোই বলো।');
+    talk(state.level === 'SSC' ? tr('ঠিক আছে! তোমার স্কুলটা খুঁজে নাও।', 'Find your school.') : tr('দারুণ! স্কুল আর কলেজ দুটোই বলো।', 'Find your school and college.'));
     refresh();
   }));
   wireInstitution('school', 'sky-in-sch', 'sky-sg-sch');
   wireInstitution('college', 'sky-in-col', 'sky-sg-col');
   $('sky-skipc').addEventListener('click', () => {
     state.skipC = !state.skipC;
-    $('sky-skipc').textContent = state.skipC ? 'ঠিক আছে, কলেজ পরে দেব ✓' : 'এখনো কলেজে ভর্তি হইনি';
+    $('sky-skipc').textContent = state.skipC ? tr('ঠিক আছে, কলেজ পরে দেব ✓', 'Add college later ✓') : tr('এখনো কলেজে ভর্তি হইনি', 'Not in college yet');
     $('sky-f-col').style.opacity = state.skipC ? .4 : 1;
     hideKb(); refresh();
   });
 
   const em = $('sky-in-em');
   em.addEventListener('focus', () => { mood('listen'); look(0, 6); });
-  em.addEventListener('blur', () => { mood(''); look(0, 0); });
+  em.addEventListener('blur', emailBlur);
   em.addEventListener('input', () => {
     state.email = em.value.trim();
     const ok = emailAcceptable(state.email);
     const blocked = EMAIL_RE.test(state.email) && !ok;
     $('sky-f-em').classList.toggle('good', ok);
     $('sky-em-h').className = blocked ? 'hint err' : 'hint';
-    $('sky-em-h').textContent = blocked ? disposableMessage() : ok ? 'চমৎকার, ঠিকানাটা ঠিক আছে' : '';
+    $('sky-em-h').textContent = blocked ? disposableMessage() : '';
+    em.setAttribute('aria-invalid', String(blocked));
     kick('peck', 250); mimic(); look(Math.max(-6, Math.min(6, state.email.length * .4 - 6)), 6);
     if (ok) { mood('happy'); setTimeout(() => { if (document.activeElement === em) mood('listen'); }, 800); } else mood('listen');
     refresh();
@@ -1038,7 +1083,7 @@ const bindOtp = () => {
   $('sky-rs-b').addEventListener('click', async () => {
     const api = bridge();
     if (!api || state.busy) return;
-    kick('hop'); talk('নতুন কোড পাঠিয়ে দিলাম!');
+    kick('hop'); talk(tr('নতুন কোড পাঠানোর অনুরোধ করছি…', 'Requesting a new code…'));
     setBusy(true);
     try {
       const result = await within(state.method === 'telegram' ? api.startTelegram() : api.startEmail(), 150000);
@@ -1047,7 +1092,7 @@ const bindOtp = () => {
       state.resend = Number(result && result.resendAfter || 45);
       startResendCountdown(state.resend);
     } catch (error) {
-      fail(api.friendly ? api.friendly(error) : 'নতুন কোড পাঠানো যায়নি, একটু পরে চেষ্টা করো।');
+      fail(api.friendly ? api.friendly(error) : tr('নতুন কোড পাঠানো যায়নি, একটু পরে চেষ্টা করো।', 'Could not send a new code. Try again later.'));
     } finally { setBusy(false); }
   });
 };

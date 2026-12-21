@@ -79,7 +79,7 @@
     const skyStyle = document.createElement('link');
     skyStyle.id = 'ah-sky-flow-style';
     skyStyle.rel = 'stylesheet';
-    skyStyle.href = 'sky-onboarding.css?v=sky-flow-20261116-hc-v13';
+    skyStyle.href = 'sky-onboarding.css?v=sky-flow-20261221-campus-v15';
     document.head.append(skyStyle);
   }
   pageHost.className = 'ah-account-page';
@@ -3227,7 +3227,7 @@
       const storyStyle = document.createElement('link');
       storyStyle.id = 'ah-welcome-story-style';
       storyStyle.rel = 'stylesheet';
-      storyStyle.href = 'welcome-story.css?v=welcome-story-20261018-v3';
+      storyStyle.href = 'welcome-story.css?v=welcome-story-20261221-v4';
       document.head.append(storyStyle);
     }
     if (!document.getElementById('ah-welcome-story')) {
@@ -3238,7 +3238,7 @@
     }
     if (!document.querySelector('script[src*="welcome-story.js"]')) {
       const storyScript = document.createElement('script');
-      storyScript.src = 'welcome-story.js?v=welcome-story-20261018-v3';
+      storyScript.src = 'welcome-story.js?v=welcome-story-20261221-v4';
       storyScript.defer = true;
       document.head.append(storyScript);
     }

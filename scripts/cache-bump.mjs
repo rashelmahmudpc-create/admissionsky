@@ -13,15 +13,15 @@ const relative = path => new URL(path, root);
 
 // The asset version string shared by account-access.{js,css} and the
 // language-engine table. Bump both when either file changes.
-const UI_VERSION_FROM = '20261116-invisible-v3';
-const UI_VERSION_TO = '20261116-invisible-v4';
+const UI_VERSION_FROM = '20261116-invisible-v4';
+const UI_VERSION_TO = '20261221-campus-v1';
 const LANG_VERSION_FROM = 'lang-v5-single-email-button';
 const LANG_VERSION_TO = 'lang-v5-single-email-button';
 // NOTE: SW_BUILD_TO must always equal the BUILD_ID in sw.js. Without a bump the
 // deploy ships new files under old ?v= tokens; browsers then serve them
 // immutable for a year, so students keep the old app and every fix misses them.
-const SW_BUILD_FROM = 'v367-human-check-invisible';
-const SW_BUILD_TO = 'v368-turnstile-appearance';
+const SW_BUILD_FROM = 'v368-turnstile-appearance';
+const SW_BUILD_TO = 'v369-sky-campus';
 
 const targets = [
   'index.html',
@@ -30,6 +30,7 @@ const targets = [
   // if it does not move, the browser asks for the old token and never fetches the
   // newly precached flow.
   'app-seed.js',
+  'account-access.js', // loads the welcome story and first stylesheet
   'analytics-service.js',
   'account-retirement.test.mjs',
   'interactive-native-personal-v1.test.mjs',
@@ -90,7 +91,9 @@ const replacements = [
   ['sky-flow-20261018-v12', 'sky-flow-20261116-hc-v13'],
   // Owner 2026-11-16 (later): the check went invisible, so the tokens must move
   // again or a phone keeps the visible card that was locking students out.
-  ['sky-flow-20261116-hc-v13', 'sky-flow-20261116-inv-v14']
+  ['sky-flow-20261116-hc-v13', 'sky-flow-20261116-inv-v14'],
+  ['sky-flow-20261116-inv-v14', 'sky-flow-20261221-campus-v15'],
+  ['welcome-story-20261018-v3', 'welcome-story-20261221-v4']
 ];
 
 let changed = 0;

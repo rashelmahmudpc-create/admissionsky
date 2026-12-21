@@ -205,10 +205,10 @@ test('pin consistency: index.html script pins match sw.js cache entries + digest
     assert.match(SW, new RegExp(`"./${file}\\?v=${pin}": "[0-9a-f]{64}"`), `digest for ${file}`);
   }
   /* shell canary bumped together in both files */
-  assert.match(INDEX, /v368-turnstile-appearance/g);
-  assert.match(SW, /const BUILD_ID = 'v368-turnstile-appearance';/);
+  assert.match(INDEX, /v369-sky-campus/g);
+  assert.match(SW, /const BUILD_ID = 'v369-sky-campus';/);
   // index.html pins the canary twice: the SW-version check and the cache name.
-  assert.ok((INDEX.match(/v368-turnstile-appearance/g) || []).length >= 2, 'canary pinned in index.html (register + SW check)');
+  assert.ok((INDEX.match(/v369-sky-campus/g) || []).length >= 2, 'canary pinned in index.html (register + SW check)');
 });
 
 test('sw-manifest digest of the command-center route shim is correct', () => {

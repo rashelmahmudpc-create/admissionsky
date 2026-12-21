@@ -3,7 +3,7 @@ const CACHE_PREFIX = 'admission-hub-shell-';
 // hold user data; this one holds exactly one image and is trimmed on write.
 const AVATAR_CACHE = 'admission-hub-avatar-v1';
 
-const BUILD_ID = 'v368-turnstile-appearance';
+const BUILD_ID = 'v369-sky-campus';
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const VERSION_HEADER = 'X-Admission-Hub-Build';
 const DOCUMENT_NETWORK_TIMEOUT_MS = 2500;
@@ -33,16 +33,18 @@ const APP_SHELL = [
   './3d-loader.css?v=3d-v2',
   './session-persist.js?v=session-v2',
   './analytics-service.js?v=analytics-p2-v3-sdkgate',
-  './account-access.css?v=20261116-invisible-v4',
-  './sky-onboarding.css?v=sky-flow-20261116-inv-v14',
+  './account-access.css?v=20261221-campus-v1',
+  './icons/sky-campus.svg?v=1',
+  './app-seed.js?v=sky-flow-20261221-campus-v15',
+  './sky-onboarding.css?v=sky-flow-20261221-campus-v15',
   './sky-chat.css?v=skyv1',
   './institutions-bd.js?v=bd-institutions-v2',
   './language-engine.js?v=lang-v5-single-email-button',
-  './account-access.js?v=20261116-invisible-v4&startup=fast1',
-  './sky-onboarding.js?v=sky-flow-20261116-inv-v14',
+  './account-access.js?v=20261221-campus-v1&startup=fast1',
+  './sky-onboarding.js?v=sky-flow-20261221-campus-v15',
   './email-policy-client.js?v=20261018-allowlist-v1',
-  './welcome-story.css?v=welcome-story-20261018-v3',
-  './welcome-story.js?v=welcome-story-20261018-v3',
+  './welcome-story.css?v=welcome-story-20261221-v4',
+  './welcome-story.js?v=welcome-story-20261221-v4',
   './academic-catalog.js?v=acad-cat-v2',
   './profile-ui.js?v=profile-v20-sky-instr',
   './profile-ui.css?v=profile-v15-uni-tap',
@@ -93,23 +95,25 @@ const APP_SHELL = [
 // A truncated/corrupt download is NEVER written to the shell cache.
 const ASSET_DIGESTS = {
 /* sw-manifest:start */
-  "./index.html": "fa29a395dbc6e04dbff47bc205e458126d056038a9b3fac74db6d97ea0d6e0c6",
+  "./index.html": "4158d0bfec4fe121727bcb74635af33d25bee761d8cba2ccd2a477b63cdff9f5",
   "./manifest.json": "b85bf71627f396fb4b89cdce1fdc3723e616a7778cf2bf7df135a6266ab9d943",
   "./manifest.webmanifest": "0db3ff740c2833d60bfee6a8156fb51ed935fe366d0dcb72a4a228b58c16fb6e",
   "./dashboard-v2.css?v=dash2f13-theme": "4541bc1e65fd158c593443562975400d128b8f1d3b636595df3c235b99e8cced",
   "./3d-loader.css?v=3d-v2": "d186d0ef97f9db680bb1dd7ed20cbbe4e8c6be725de6ae88bbe0a75fc78b7a06",
   "./session-persist.js?v=session-v2": "e4b86d09a44d3fcf74a1f123bbade5640d381cd56cb718b7ad7e9859beea2296",
   "./analytics-service.js?v=analytics-p2-v3-sdkgate": "a3b6356795fe7ab27fe750f9a66c73f6afcf524353ee18b5199f4c4076cccdaf",
-  "./account-access.css?v=20261116-invisible-v4": "fe8ad54785f53c64fd58c3bd01f2de9097219f848ce3a6de886eb049c94efd28",
-  "./sky-onboarding.css?v=sky-flow-20261116-inv-v14": "f94c44b34348038eea1b934f68ae0988a27ef64d76dbef47cd6dd640efde0bbe",
+  "./account-access.css?v=20261221-campus-v1": "fe8ad54785f53c64fd58c3bd01f2de9097219f848ce3a6de886eb049c94efd28",
+  "./icons/sky-campus.svg?v=1": "676e85bd4ce06dd657664a78c347ebbb650d6d85161163a81c3434c58deb4d6e",
+  "./app-seed.js?v=sky-flow-20261221-campus-v15": "7bb037dc389991715534fc96012c0264d73c106ef46b068c80794abf804fcef5",
+  "./sky-onboarding.css?v=sky-flow-20261221-campus-v15": "b99e194a8ef697aa090b1f13d93a271f2baa83db52fb8e51b367e68b4d6720a7",
   "./sky-chat.css?v=skyv1": "f80c193a5d48e166bb87e068fc1e00527bb3d734151a566c01164a705437db10",
   "./institutions-bd.js?v=bd-institutions-v2": "602c5549515e8207ad152b948ca9b8fe3ad0fbe429afb56380e4e21b662f779d",
   "./language-engine.js?v=lang-v5-single-email-button": "5df04230120078119c39d1a574fb7b80a74b8606c2988fd929c26ae3e7614ae2",
-  "./account-access.js?v=20261116-invisible-v4&startup=fast1": "b83368c4e613d8a1e2f7e12339653c0d4d61419fd487057f9c4522a652050bc2",
-  "./sky-onboarding.js?v=sky-flow-20261116-inv-v14": "cef23cf4e94a4171a636330b72cb01da08852c20e88e2e5bf195f4b52aac9b7c",
+  "./account-access.js?v=20261221-campus-v1&startup=fast1": "76c1fbbdfd1de76a9588772d99c7b0697bffce2a22cde2ba7619a34be429bf65",
+  "./sky-onboarding.js?v=sky-flow-20261221-campus-v15": "bce6ed107fa8a18bbd1df59e4d04090389db98c95fb5267da5d4ff8a11b8da1e",
   "./email-policy-client.js?v=20261018-allowlist-v1": "d52570ca207888a5dc0e320a30ea59b576887e4bc4f33f48bfec64c2eb2245b5",
-  "./welcome-story.css?v=welcome-story-20261018-v3": "4b589890fdf457149113e236320f94014b5cc2845c190b1bdf853f1f2963073d",
-  "./welcome-story.js?v=welcome-story-20261018-v3": "af3aa4e476c890acbb5eba5420e9a0dd71cfdae90d9a42dcd981cddc8a3eacbb",
+  "./welcome-story.css?v=welcome-story-20261221-v4": "9689da8a1c349a270ccfe7338f2a8d959f05251d3d5fb20bc88573ae688539e4",
+  "./welcome-story.js?v=welcome-story-20261221-v4": "5338088f2d8361869f06b5843d17d4ea8878b9e90b35af206ea7b0bc08ece7c3",
   "./academic-catalog.js?v=acad-cat-v2": "18d0e06fd212620d70e74aeffe340f3dee9a411704c27ae436c4a7b98c49e678",
   "./profile-ui.js?v=profile-v20-sky-instr": "d52849d58b5c844e86c570f67137166acae8ebf2e6dcc8576e7a06f9695a1cea",
   "./profile-ui.css?v=profile-v15-uni-tap": "6408a4b7ac8acf6845cd0148c58377a4953c8ff879d30b2c520eafae0314b98a",
